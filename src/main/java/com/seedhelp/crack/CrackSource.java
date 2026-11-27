@@ -1,17 +1,3 @@
-/*
- * The code of this mod element is always locked.
- *
- * You can register new events in this class too.
- *
- * If you want to make a plain independent class, create it using
- * Project Browser -> New... and make sure to make the class
- * outside net.mcreator.seedhelper as this package is managed by MCreator.
- *
- * If you change workspace package, modid or prefix, you will need
- * to manually adapt this file to these changes or remake it.
- *
- * This class will be added in the mod root package.
-*/
 package com.seedhelp.crack;
 
 import java.util.ArrayList;
@@ -25,84 +11,30 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-/**
- * Nether Bedrock Cracker —— 将 Rust 项目 Nether_Bedrock_Cracker（作者 19MisterX98）
- * 的 bedrock_cracker 库完整转译为 Java 的单个可复用类。
- *
- * <p>
- * 原理：自 MC 1.18 起，下界的基岩分布由世界种子决定。下界顶棚（y=123~126）与地板（y=1~4）的
- * 基岩分别由 {@code roof_seed = nextLong(rand ^ ROOF_HASH)} 与
- * {@code floor_seed = nextLong(rand ^ FLOOR_HASH)} 生成（rand =
- * nextLong(worldSeed)）。
- * 本类通过「13 层位级剪枝过滤树 + 另一侧面的交叉验证（CrossComparison）」，在 2^48 的
- * 48 位结构种子空间中反推出满足所有已观测基岩位置的结构种子，并进一步回溯出世界种子。
- * </p>
- *
- * <h3>典型用法</h3>
- * 
- * <pre>{@code
- * List<NetherBedrockCracker.BedrockPosition> blocks = new ArrayList<>();
- * blocks.add(NetherBedrockCracker.BedrockPosition.bedrock(19, 123, -117));
- * blocks.add(NetherBedrockCracker.BedrockPosition.other(18, 123, -117));
- * // ... 尽量同时采集顶棚(y=123~126)与地板(y=1~4)的数据
- *
- * NetherBedrockCracker cracker = new NetherBedrockCracker();
- * List<Long> seeds = cracker.Crack(blocks, NetherBedrockCracker.GameVersion.V1_18_PLUS);
- * }</pre>
- *
- * <p>
- * 版本说明：正常原版/Spigot 用 {@link GameVersion#V1_18_PLUS}；PaperMC 在
- * 1.19.2-213 之前存在基岩生成偏差（柱状基岩），此时用
- * {@link GameVersion#PAPER_BELOW_1_19_2_213}。
- * </p>
- *
- * <p>
- * 注意：搜索空间为 2^48，数据点越多越快；只采集单侧基岩会导致结果数暴增。
- * 建议同时采集顶棚与地板，并优先采集 y=4 / y=123 这类基岩稀疏的层。
- * </p>
- */
 public class CrackSource {
-
-    /** 48 位掩码。 */
     public static final long MASK48 = 0xFFFF_FFFF_FFFFL;
-    /** java.util.Random 的 LCG 乘数。 */
     public static final long JAVA_MULTIPLIER = 0x5DEECE66DL;
-    /** java.util.Random 的 LCG 加数。 */
     public static final long JAVA_ADDEND = 0xBL;
-    /** minecraft:bedrock_roof 的位置哈希。 */
     public static final long ROOF_HASH = 343340730L;
-    /** minecraft:bedrock_floor 的位置哈希。 */
     public static final long FLOOR_HASH = 2042456806L;
 
-    /** 基岩生成模式（对应 Rust 的 BedrockGeneration）。 */
     public enum BedrockGeneration {
-        /** 原版 / Spigot 生成。 */
         NORMAL,
-        /** PaperMC < 1.19.2-213 的偏差生成。 */
         PAPER_1_18
     }
 
-    /** 输出模式。 */
     public enum OutputMode {
-        /** 输出世界种子（64 位，可能为负数，与原版 GUI 展示一致）。 */
         WORLD_SEED,
-        /** 只输出 48 位结构种子。 */
         STRUCTURE_SEED
     }
 
-    /** 该位置是基岩还是非基岩（任何非基岩方块）。 */
     public enum BlockType {
-        /** 是基岩。 */
         BEDROCK,
-        /** 不是基岩。 */
         OTHER
     }
 
-    /** 对外暴露的「游戏版本」参数，内部映射到基岩生成模式。 */
     public enum GameVersion {
-        /** 1.18 及以上原版 / Spigot。 */
         V1_18_PLUS(BedrockGeneration.NORMAL),
-        /** PaperMC 1.19.2-213 之前。 */
         PAPER_BELOW_1_19_2_213(BedrockGeneration.PAPER_1_18);
 
         private final BedrockGeneration generation;
@@ -115,7 +47,6 @@ public class CrackSource {
             return generation;
         }
 
-        /** 宽松解析版本字符串，含 "paper" 即按 Paper 模式处理，否则按原版处理。 */
         public static GameVersion fromString(String version) {
             if (version == null) {
                 return V1_18_PLUS;
@@ -131,17 +62,13 @@ public class CrackSource {
         }
     }
 
-    /** 进度回调（可选）。 */
     public interface ProgressListener {
-        /** 单个工作线程在其区间内的完成比例，取值 [0,1]。 */
         void onProgress(double fraction);
 
-        /** 每发现一个种子时回调（默认空实现，因此可用 lambda 只关心进度）。 */
         default void onSeed(long seed) {
         }
     }
 
-    /** 一个基岩/非基岩观测点。 */
     public static final class BedrockPosition {
         public final int x;
         public final int y;
@@ -168,38 +95,20 @@ public class CrackSource {
             return x + " " + y + " " + z + " " + (type == BlockType.BEDROCK ? "Bedrock" : "Other");
         }
     }
-
-    // ======================================================================
-    // 对外 API
-    // ======================================================================
-
-    /**
-     * 破解种子：使用默认线程数（CPU 核心数），输出世界种子。
-     *
-     * @param bedrockPositions 已观测到的基岩/非基岩位置（建议顶棚与地板都采集）
-     * @param gameVersion      游戏版本
-     * @return 可能的世界种子列表（去重升序）
-     */
+    
     public List<Long> Crack(List<BedrockPosition> bedrockPositions, GameVersion gameVersion) {
         return Crack(bedrockPositions, gameVersion, OutputMode.WORLD_SEED);
     }
 
-    /** 破解种子，指定输出模式。 */
     public List<Long> Crack(List<BedrockPosition> bedrockPositions, GameVersion gameVersion, OutputMode outputMode) {
         return Crack(bedrockPositions, gameVersion, outputMode, 0);
     }
 
-    /**
-     * 破解种子。
-     *
-     * @param threadCount 工作线程数，<=0 表示使用 CPU 核心数
-     */
     public List<Long> Crack(List<BedrockPosition> bedrockPositions, GameVersion gameVersion,
             OutputMode outputMode, int threadCount) {
         return Crack(bedrockPositions, gameVersion, outputMode, threadCount, null);
     }
 
-    /** 破解种子，带进度回调。 */
     public List<Long> Crack(List<BedrockPosition> bedrockPositions, GameVersion gameVersion,
             OutputMode outputMode, int threadCount, ProgressListener listener) {
         if (gameVersion == null) {
@@ -209,18 +118,10 @@ public class CrackSource {
                 outputMode == null ? OutputMode.WORLD_SEED : outputMode, threadCount, listener);
     }
 
-    /** 语义化版本字符串重载，如 "1.20" / "Paper < 1.19.2-213"。 */
     public List<Long> Crack(List<BedrockPosition> bedrockPositions, String gameVersion) {
         return Crack(bedrockPositions, GameVersion.fromString(gameVersion));
     }
 
-    /**
-     * 最底层入口：显式指定基岩生成模式。
-     *
-     * <p>
-     * 该方法是完整的 2^48 空间搜索，与 Rust 的 {@code search_bedrock_pattern} 等价。
-     * </p>
-     */
     public List<Long> Crack(List<BedrockPosition> bedrockPositions, BedrockGeneration generation,
             OutputMode outputMode, int threadCount, ProgressListener listener) {
         if (bedrockPositions == null || bedrockPositions.isEmpty()) {
@@ -245,7 +146,7 @@ public class CrackSource {
         });
         List<Future<?>> futures = new ArrayList<>(threads);
         try {
-            final long totalUpper = 1L << 36; // 2^36 个 12 位对齐的起点
+            final long totalUpper = 1L << 36;
             final long chunkSize = (1L << 12) * (1L << 25);
             for (int i = 0; i < threads; i++) {
                 final long startBits = (i * totalUpper) / threads;
@@ -293,13 +194,6 @@ public class CrackSource {
         return result;
     }
 
-    /**
-     * 用基岩位置过滤一份已有的结构种子列表（等价于 Rust 的
-     * {@code search_bedrock_pattern_with_list} / GUI 的 "Load seed list"）。
-     *
-     * @param structureSeeds 待筛选的结构种子
-     * @return 通过筛选的种子（保持输入顺序）
-     */
     public List<Long> filterStructureSeeds(List<BedrockPosition> bedrockPositions,
             List<Long> structureSeeds,
             BedrockGeneration generation) {
@@ -334,7 +228,6 @@ public class CrackSource {
         return out;
     }
 
-    /** 粗略估算满足这些基岩位置的结果数（等价于 Rust 的 {@code estimate_result_amount}）。 */
     public long estimateResultAmount(List<BedrockPosition> bedrockPositions, BedrockGeneration generation) {
         if (bedrockPositions == null || bedrockPositions.isEmpty()) {
             return 1L << 48;
@@ -349,12 +242,8 @@ public class CrackSource {
         return Math.max(1L, filterPower(filters));
     }
 
-    // ======================================================================
-    // 搜索上下文与过滤树
-    // ======================================================================
-
     private static final class SearchContext {
-        final Layer[] layers; // index 0 -> bits=12 ... index 12 -> bits=0
+        final Layer[] layers;
         final List<CheckObject> secondaryChecks;
         final long primaryHash;
         final long secondaryHash;
@@ -404,7 +293,6 @@ public class CrackSource {
         return new SearchContext(layers, secondaryChecks, primaryHash, secondaryHash, outputMode, listener);
     }
 
-    /** 构建 13 层过滤树：bits 从 12 递减到 0，每层按过滤强度排序后生成 CheckObject。 */
     private static Layer[] buildLayers(List<BlockFilter> primaryFilters) {
         Layer[] layers = new Layer[13];
         for (int bits = 12; bits >= 0; bits--) {
@@ -435,7 +323,6 @@ public class CrackSource {
         }
     }
 
-    /** 递归下降执行过滤树；index == layers.length-1 时转入交叉验证。 */
     private static void runChecks(SearchContext ctx, int index, long upperBits, SeedSink out) {
         Layer[] layers = ctx.layers;
         Layer layer = layers[index];
@@ -446,7 +333,7 @@ public class CrackSource {
         for (int i = 0; i < n; i++) {
             long value = ((upperBits ^ hashes[i]) * JAVA_MULTIPLIER + offsets[i]) & MASK48;
             if (Long.compareUnsigned(value, conditions[i]) < 0) {
-                return; // 该分支被剪掉
+                return;
             }
         }
         if (index == layers.length - 1) {
@@ -458,7 +345,6 @@ public class CrackSource {
         }
     }
 
-    /** 用另一侧面的基岩数据做交叉验证，并回溯出结构种子 / 世界种子。 */
     private static void crossCompare(SearchContext ctx, long seed, SeedSink out) {
         for (long predecessor : reverseNextLong(seed)) {
             long bedrockSeed = predecessor ^ ctx.primaryHash;
@@ -496,7 +382,6 @@ public class CrackSource {
         return true;
     }
 
-    /** 单层过滤。为使 JIT 把热路径编译为扁平原始数组访问（避免对象指针追逐），拆成平行数组存储。 */
     private static final class Layer {
         final long[] posHash;
         final long[] condition;
@@ -520,7 +405,6 @@ public class CrackSource {
         }
     }
 
-    /** 线程内可复用的 long 收集器，避免热循环里反复装箱 / 建 List。 */
     private static final class SeedSink {
         long[] values = new long[32];
         int size;
@@ -536,10 +420,6 @@ public class CrackSource {
             size = 0;
         }
     }
-
-    // ======================================================================
-    // 位置过滤与哈希（对应 Rust block_data.rs）
-    // ======================================================================
 
     private static final class BlockFilter {
         final long posHash;
@@ -636,7 +516,6 @@ public class CrackSource {
             return new CheckObject(maskedHash, condition, offset);
         }
 
-        /** @return true 表示该候选被过滤掉（不可能是目标）。按 u64 无符号比较。 */
         boolean check(long upperBits) {
             long value = ((upperBits ^ posHash) * JAVA_MULTIPLIER + offset) & MASK48;
             return Long.compareUnsigned(value, condition) < 0;
@@ -651,11 +530,6 @@ public class CrackSource {
         return (long) (product * (double) (1L << 48));
     }
 
-    // ======================================================================
-    // Java LCG / nextLong 及其逆向
-    // ======================================================================
-
-    /** 与 java.util.Random 完全一致的 48 位 LCG。 */
     private static final class JavaLCG {
         long seed;
 
@@ -675,15 +549,10 @@ public class CrackSource {
         }
     }
 
-    /** 等价于 new java.util.Random(seed).nextLong()。 */
     public static long nextLong(long seed) {
         return new JavaLCG(seed).nextLong();
     }
 
-    /**
-     * 逆向 nextLong：给定 y，求所有可能的 p，使 nextLong(p) 的低 48 位等于 y 的低 48 位。
-     * 移植自 Rust crate next_long_reverser 0.1.0 的 get_next_long。
-     */
     private static List<Long> getNextLong(long structureSeed) {
         List<Long> res = new ArrayList<>(2);
         structureSeed &= MASK48;
@@ -713,7 +582,6 @@ public class CrackSource {
         return res;
     }
 
-    /** 等价于 Rust 的 reverse_next_long。 */
     private static List<Long> reverseNextLong(long seed) {
         List<Long> candidates = getNextLong(seed);
         for (int i = 0; i < candidates.size(); i++) {
@@ -729,10 +597,6 @@ public class CrackSource {
         }
         return r;
     }
-
-    // ======================================================================
-    // 工具方法
-    // ======================================================================
 
     private static List<BedrockPosition> validate(List<BedrockPosition> blocks) {
         List<BedrockPosition> valid = new ArrayList<>(blocks.size());
@@ -755,7 +619,6 @@ public class CrackSource {
         return valid;
     }
 
-    /** 无符号 long -> double。 */
     private static double toDouble(long v) {
         if (v >= 0) {
             return (double) v;
@@ -763,14 +626,7 @@ public class CrackSource {
         return (double) (v & Long.MAX_VALUE) + 9.223372036854776E18;
     }
 
-    // ======================================================================
-    // 测试钩子（package-private，供同包测试使用）
-    // ======================================================================
-
-    /**
-     * 仅对给定的单个 12 位对齐起点执行一次完整过滤树（与 Rust 的
-     * {@code Layer::run_checks} 单次调用等价），主要用于自检测试。
-     */
+    // 测试 For Tests
     static List<Long> crackFromUpperBits(List<BedrockPosition> bedrockPositions,
             BedrockGeneration generation,
             OutputMode outputMode,
