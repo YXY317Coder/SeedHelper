@@ -22,15 +22,6 @@ import net.minecraft.network.chat.TextComponent;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 
-/**
- * 客户端破种主流程：采样本地下界基岩 -> 后台线程破解 -> 主线程输出结果。
- *
- * <p>
- * 与 MC 26.2 版（服务端 {@code ServerPlayer}/{@code ServerLevel}）的差别：
- * 这里改用 {@code LocalPlayer}/{@code ClientLevel}，只读取客户端已加载区块中的方块状态，
- * 不依赖服务端权限，也不需要在服务端安装模组。
- * </p>
- */
 public final class SeedHelpCracker {
 
     private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
@@ -44,7 +35,6 @@ public final class SeedHelpCracker {
     private SeedHelpCracker() {
     }
 
-    /** 由客户端命令 {@code /seedhelp crack <range> [vanilla|paper]} 调用（Forge 客户端命令，服务端收不到）。 */
     static int crack(int range, GameVersion version) {
         Minecraft mc = Minecraft.getInstance();
         range = Math.max(MIN_RANGE, Math.min(MAX_RANGE, range));
@@ -52,7 +42,6 @@ public final class SeedHelpCracker {
         return 1;
     }
 
-    /** {@code /seedhelp} 无参时打印用法。 */
     static int printUsage() {
         usage(Minecraft.getInstance());
         return 1;
@@ -114,7 +103,6 @@ public final class SeedHelpCracker {
         msg(mc, "采样 " + points.size() + " 个基岩点，启动 " + threads + " 个破解线程");
     }
 
-    /** 只读取客户端已加载区块，未加载的位置直接跳过。 */
     private static List<BedrockPosition> collectBedrock(ClientLevel level, int centerX, int centerZ, int range) {
         List<BedrockPosition> all = new ArrayList<>();
         for (int x = centerX - range; x <= centerX + range; x++) {
@@ -134,7 +122,6 @@ public final class SeedHelpCracker {
         if (all.size() <= MAX_SAMPLE_POINTS) {
             return all;
         }
-        // 点太多会让每个起点都要多走几十层检查，搜索时间线性上涨：这里均匀抽稀到上限，用精度换时间
         List<BedrockPosition> picked = new ArrayList<>(MAX_SAMPLE_POINTS);
         double step = (double) all.size() / (double) MAX_SAMPLE_POINTS;
         for (int m = 0; m < MAX_SAMPLE_POINTS; m++) {
@@ -201,7 +188,6 @@ public final class SeedHelpCracker {
         msg(mc, "范围 8-32（默认 16）；vanilla=原版/Spigot，paper=Paper 1.19.2-213 之前的版本");
     }
 
-    /** 统一发客户端聊天消息；玩家退出世界时忽略。 */
     private static void msg(Minecraft mc, String text) {
         LocalPlayer player = mc.player;
         if (player == null) {
