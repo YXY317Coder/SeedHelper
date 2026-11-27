@@ -1,0 +1,29 @@
+modLoader="javafml"
+loaderVersion="[40,)"
+license="MIT"
+issueTrackerURL=""
+
+[[mods]]
+modId="seedhelp"
+version="${file.jarVersion}"
+displayName="SeedHelper Client"
+# IGNORE_SERVER_VERSION：客户端装了本模组也能进原版/无模组服务器，服务端无需安装
+displayTest="IGNORE_SERVER_VERSION"
+description='''
+仅客户端的下界基岩破种工具：读取当前客户端已加载区块的下界基岩分布，在本地反推世界种子。
+服务端不需要安装本模组，进服务器时同样可用。
+'''
+
+[[dependencies.seedhelp]]
+    modId="forge"
+    mandatory=true
+    versionRange="[40,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.seedhelp]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.18.2,1.19)"
+    ordering="NONE"
+    side="BOTH"
